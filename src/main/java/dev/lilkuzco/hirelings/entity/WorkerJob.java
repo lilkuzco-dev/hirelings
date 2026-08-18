@@ -6,6 +6,7 @@ public enum WorkerJob {
 	FARMER("farmer"),
 	FISHER("fisher"),
 	HUNTER("hunter"),
+	SECURITY("security"),
 	RAIL_BUILDER("rail_builder");
 
 	private final String id;

@@ -3,6 +3,7 @@ package dev.lilkuzco.hirelings;
 import dev.lilkuzco.hirelings.command.HirelingsCommands;
 import dev.lilkuzco.hirelings.entity.WorkerEntities;
 import dev.lilkuzco.hirelings.entity.WorkerSpawns;
+import dev.lilkuzco.hirelings.entity.WorkerHostility;
 import dev.lilkuzco.hirelings.item.HirelingsItems;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.resources.Identifier;
@@ -22,6 +23,7 @@ public class Hirelings implements ModInitializer {
 		WorkerEntities.init();
 		HirelingsItems.init();
 		WorkerSpawns.init();
+		WorkerHostility.init();
 		HirelingsCommands.init();
 		LOGGER.info("Hirelings initialized");
 	}

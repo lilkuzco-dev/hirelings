@@ -1,10 +1,13 @@
 package dev.lilkuzco.hirelings.client;
 
 import dev.lilkuzco.hirelings.entity.WorkerEntity;
+import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.renderer.entity.ArmorModelSet;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
+import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.resources.Identifier;
 
@@ -16,6 +19,9 @@ public class WorkerRenderer extends HumanoidMobRenderer<WorkerEntity, AvatarRend
 	public WorkerRenderer(EntityRendererProvider.Context context) {
 		super(context, new PlayerModel(context.bakeLayer(ModelLayers.PLAYER), false),
 				new PlayerModel(context.bakeLayer(ModelLayers.PLAYER), false), 0.5F);
+		ArmorModelSet<HumanoidModel<AvatarRenderState>> armorModels = ArmorModelSet.bake(
+				ModelLayers.PLAYER_ARMOR, context.getModelSet(), HumanoidModel::new);
+		addLayer(new HumanoidArmorLayer<>(this, armorModels, context.getEquipmentRenderer()));
 	}
 
 	@Override

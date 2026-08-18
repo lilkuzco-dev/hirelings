@@ -5,10 +5,12 @@ import dev.lilkuzco.hirelings.entity.ai.FishGoal;
 import dev.lilkuzco.hirelings.entity.ai.FollowEmployerGoal;
 import dev.lilkuzco.hirelings.entity.ai.MineGoal;
 import dev.lilkuzco.hirelings.entity.ai.RailBuildGoal;
+import dev.lilkuzco.hirelings.entity.ai.SecurityPatrolGoal;
 import java.util.UUID;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -24,6 +26,8 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -42,7 +46,7 @@ import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.animal.rabbit.Rabbit;
 import net.minecraft.world.entity.animal.sheep.Sheep;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Item;
@@ -109,6 +113,7 @@ public class WorkerEntity extends PathfinderMob {
 		goalSelector.addGoal(3, new FarmGoal(this));
 		goalSelector.addGoal(3, new FishGoal(this));
 		goalSelector.addGoal(3, new RailBuildGoal(this));
+		goalSelector.addGoal(6, new SecurityPatrolGoal(this));
 		goalSelector.addGoal(7, new WaterAvoidingRandomStrollGoal(this, 0.7) {
 			@Override
 			public boolean canUse() {
@@ -124,10 +129,18 @@ public class WorkerEntity extends PathfinderMob {
 				return getLastHurtByMob() != null && !isFriendly(getLastHurtByMob()) && super.canUse();
 			}
 		});
-		targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Monster.class, true,
-				(target, level) -> isHired() && getJob() == WorkerJob.HUNTER
+		// Guards intercept an enemy already threatening any nearby worker before
+		// considering the rest of their patrol area.
+		targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Mob.class, true,
+				(target, level) -> isHired() && getJob() == WorkerJob.SECURITY
+						&& target instanceof Enemy && target instanceof Mob hostile
+						&& hostile.getTarget() instanceof WorkerEntity
 						&& isWithinWorkArea(target.blockPosition())));
-		targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, Animal.class, true,
+		targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, Mob.class, true,
+				(target, level) -> isHired()
+						&& (getJob() == WorkerJob.HUNTER || getJob() == WorkerJob.SECURITY)
+						&& target instanceof Enemy && isWithinWorkArea(target.blockPosition())));
+		targetSelector.addGoal(4, new NearestAttackableTargetGoal<>(this, Animal.class, true,
 				(target, level) -> isHired() && getJob() == WorkerJob.HUNTER
 						&& isWithinWorkArea(target.blockPosition())
 						&& target instanceof Animal animal && !animal.isBaby() && isHuntableAnimal(animal)));
@@ -141,13 +154,27 @@ public class WorkerEntity extends PathfinderMob {
 	@Override
 	protected void customServerAiStep(ServerLevel level) {
 		super.customServerAiStep(level);
-		if (getTarget() != null && getLastHurtByMob() != getTarget()
-				&& (getJob() != WorkerJob.HUNTER || !isWithinWorkArea(getTarget().blockPosition()))) {
+		if (getTarget() != null && (isFriendly(getTarget())
+				|| getLastHurtByMob() != getTarget() && !canProactivelyTarget(getTarget()))) {
 			setTarget(null);
 		}
 		if (isHired() && getJob() != WorkerJob.RAIL_BUILDER && tickCount % 10 == 0) {
 			collectNearbyDrops(level);
 		}
+	}
+
+	private boolean canProactivelyTarget(LivingEntity target) {
+		if (!isWithinWorkArea(target.blockPosition())) {
+			return false;
+		}
+		if (getJob() == WorkerJob.SECURITY) {
+			return target instanceof Enemy;
+		}
+		if (getJob() == WorkerJob.HUNTER) {
+			return target instanceof Enemy || target instanceof Animal animal
+					&& !animal.isBaby() && isHuntableAnimal(animal);
+		}
+		return false;
 	}
 
 	private void collectNearbyDrops(ServerLevel level) {
@@ -171,7 +198,7 @@ public class WorkerEntity extends PathfinderMob {
 		return ownerUuid != null && ownerUuid.equals(player.getUUID());
 	}
 
-	private boolean isFriendly(Entity entity) {
+	public boolean isFriendly(Entity entity) {
 		if (ownerUuid == null) return false;
 		return entity instanceof Player player && ownerUuid.equals(player.getUUID())
 				|| entity instanceof WorkerEntity worker && ownerUuid.equals(worker.ownerUuid);
@@ -189,6 +216,9 @@ public class WorkerEntity extends PathfinderMob {
 	}
 
 	public void setJob(WorkerJob job) {
+		if (getJob() == WorkerJob.SECURITY && job != WorkerJob.SECURITY) {
+			stowSuppliedMainHand();
+		}
 		entityData.set(JOB, job.id());
 		setTarget(null);
 		getNavigation().stop();
@@ -197,6 +227,7 @@ public class WorkerEntity extends PathfinderMob {
 			case FARMER -> new ItemStack(Items.IRON_HOE);
 			case FISHER -> new ItemStack(Items.FISHING_ROD);
 			case HUNTER -> new ItemStack(Items.IRON_SWORD);
+			case SECURITY -> ItemStack.EMPTY;
 			case RAIL_BUILDER -> new ItemStack(Items.RAIL);
 			case IDLE -> ItemStack.EMPTY;
 		});
@@ -210,6 +241,13 @@ public class WorkerEntity extends PathfinderMob {
 			railStep = 0;
 			railTunnelStep = -1;
 			railStatus = "idle";
+		}
+	}
+
+	private void stowSuppliedMainHand() {
+		ItemStack remainder = store(getMainHandItem().copy());
+		if (!remainder.isEmpty() && !level().isClientSide()) {
+			net.minecraft.world.level.block.Block.popResource(level(), blockPosition(), remainder);
 		}
 	}
 
@@ -320,6 +358,20 @@ public class WorkerEntity extends PathfinderMob {
 			return InteractionResult.SUCCESS;
 		}
 
+		EquipmentSlot securitySlot = securityEquipmentSlot(stack);
+		if (securitySlot != null && (getJob() == WorkerJob.SECURITY || stack.is(Items.SHIELD))) {
+			if (!level().isClientSide()) {
+				boolean newlyAssigned = getJob() != WorkerJob.SECURITY;
+				if (newlyAssigned) {
+					setJob(WorkerJob.SECURITY);
+					player.sendSystemMessage(Component.translatable("message.hirelings.assigned",
+							WorkerJob.SECURITY.id(), homePos == null ? "?" : homePos.toShortString()));
+				}
+				equipSecurityItem(player, stack, securitySlot);
+			}
+			return InteractionResult.SUCCESS;
+		}
+
 		WorkerJob assignment = jobFor(stack);
 		if (assignment != null) {
 			if (!level().isClientSide()) {
@@ -343,6 +395,43 @@ public class WorkerEntity extends PathfinderMob {
 			return InteractionResult.SUCCESS;
 		}
 		return super.mobInteract(player, hand);
+	}
+
+	private void equipSecurityItem(Player player, ItemStack offered, EquipmentSlot slot) {
+		ItemStack previous = getItemBySlot(slot).copy();
+		ItemStack equipped = offered.copyWithCount(1);
+		setItemSlot(slot, equipped);
+		setGuaranteedDrop(slot);
+		if (!player.isCreative()) {
+			offered.shrink(1);
+		}
+		if (!previous.isEmpty()) {
+			ItemStack returning = previous.copy();
+			player.getInventory().add(returning);
+			if (!returning.isEmpty()) {
+				player.drop(returning, false);
+			}
+		}
+		player.sendSystemMessage(Component.translatable(previous.isEmpty()
+				? "message.hirelings.security_equipped" : "message.hirelings.security_replaced",
+				equipped.getHoverName()));
+	}
+
+	private static @Nullable EquipmentSlot securityEquipmentSlot(ItemStack stack) {
+		if (stack.is(Items.SHIELD)) {
+			return EquipmentSlot.OFFHAND;
+		}
+		var equippable = stack.get(DataComponents.EQUIPPABLE);
+		if (equippable != null && equippable.slot().isArmor()) {
+			return equippable.slot();
+		}
+		if (isAny(stack, Items.WOODEN_SWORD, Items.STONE_SWORD, Items.IRON_SWORD,
+				Items.GOLDEN_SWORD, Items.DIAMOND_SWORD, Items.NETHERITE_SWORD,
+				Items.WOODEN_AXE, Items.STONE_AXE, Items.IRON_AXE, Items.GOLDEN_AXE,
+				Items.DIAMOND_AXE, Items.NETHERITE_AXE, Items.MACE, Items.TRIDENT)) {
+			return EquipmentSlot.MAINHAND;
+		}
+		return null;
 	}
 
 	private static @Nullable WorkerJob jobFor(ItemStack stack) {

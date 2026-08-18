@@ -2,12 +2,20 @@ package dev.lilkuzco.hirelings.client;
 
 import dev.lilkuzco.hirelings.entity.WorkerEntity;
 import dev.lilkuzco.hirelings.entity.WorkerJob;
+import java.util.Comparator;
 import net.minecraft.core.BlockPos;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 
 /**
  * Release render gate for the worker model and the mod's only item.
@@ -49,7 +57,125 @@ public class HirelingsRenderTest implements FabricClientGameTest {
 			context.waitTicks(10);
 
 			runRailBuilderBattery(context, world);
+			runSecurityBattery(context, world);
 		}
+	}
+
+	private static void runSecurityBattery(ClientGameTestContext context, TestSingleplayerContext world) {
+		var server = world.getServer();
+		BlockPos stage = server.computeOnServer(mcServer ->
+				mcServer.getPlayerList().getPlayers().getFirst().blockPosition().offset(0, 0, 10));
+		server.runCommand("kill @e[type=!minecraft:player]");
+		server.runCommand("difficulty normal");
+		server.runCommand("gamemode survival @p");
+		server.runCommand("fill " + coords(stage.offset(-8, -1, -4)) + " "
+				+ coords(stage.offset(8, -1, 8)) + " minecraft:stone");
+		server.runCommand("fill " + coords(stage.offset(-8, 0, -4)) + " "
+				+ coords(stage.offset(8, 7, 8)) + " minecraft:air");
+		server.runCommand("summon hirelings:worker " + coords(stage.offset(-2, 0, 4)));
+		server.runCommand("summon hirelings:worker " + coords(stage.offset(2, 0, 4)));
+		context.waitTicks(10);
+
+		server.runOnServer(mcServer -> {
+			var player = mcServer.getPlayerList().getPlayers().getFirst();
+			var workers = player.level().getEntitiesOfClass(WorkerEntity.class,
+					new AABB(stage.offset(-8, -2, -4)).expandTowards(16, 10, 16));
+			workers.sort(Comparator.comparingDouble(WorkerEntity::getX));
+			if (workers.size() != 2) {
+				throw new AssertionError("Expected two workers for the security battery, found " + workers.size());
+			}
+			WorkerEntity guard = workers.getFirst();
+			WorkerEntity laborer = workers.getLast();
+			hire(player, guard);
+			hire(player, laborer);
+			laborer.setJob(WorkerJob.FARMER); // assigned workers hold their work center
+			offerSecurityItem(player, guard, Items.SHIELD);
+			offerSecurityItem(player, guard, Items.DIAMOND_SWORD);
+			offerSecurityItem(player, guard, Items.DIAMOND_HELMET);
+			offerSecurityItem(player, guard, Items.DIAMOND_CHESTPLATE);
+			offerSecurityItem(player, guard, Items.DIAMOND_LEGGINGS);
+			offerSecurityItem(player, guard, Items.DIAMOND_BOOTS);
+			if (guard.getJob() != WorkerJob.SECURITY
+					|| !guard.getMainHandItem().is(Items.DIAMOND_SWORD)
+					|| !guard.getOffhandItem().is(Items.SHIELD)
+					|| !guard.getItemBySlot(EquipmentSlot.HEAD).is(Items.DIAMOND_HELMET)
+					|| !guard.getItemBySlot(EquipmentSlot.CHEST).is(Items.DIAMOND_CHESTPLATE)
+					|| !guard.getItemBySlot(EquipmentSlot.LEGS).is(Items.DIAMOND_LEGGINGS)
+					|| !guard.getItemBySlot(EquipmentSlot.FEET).is(Items.DIAMOND_BOOTS)) {
+				throw new AssertionError("Security equipment was not accepted into the expected slots");
+			}
+		});
+		server.runCommand("gamemode creative @p");
+		server.runCommand("summon minecraft:husk " + coords(stage.offset(2, 0, 1)));
+
+		// The hostile-mob mixin must make the husk acquire a worker without being
+		// attacked first, and the guard must then intercept a hostile inside its area.
+		server.waitFor(mcServer -> mcServer.overworld().getEntitiesOfClass(Mob.class,
+				new AABB(stage.offset(-8, -2, -4)).expandTowards(16, 10, 16),
+				mob -> mob instanceof Enemy).stream()
+				.anyMatch(mob -> mob.getTarget() instanceof WorkerEntity), 200);
+		server.waitFor(mcServer -> workersAround(mcServer, stage).stream()
+				.anyMatch(worker -> worker.getJob() == WorkerJob.SECURITY
+						&& worker.getTarget() instanceof Enemy), 200);
+		server.waitFor(mcServer -> mcServer.overworld().getEntitiesOfClass(Mob.class,
+				new AABB(stage.offset(-8, -2, -4)).expandTowards(16, 10, 16),
+				mob -> mob instanceof Enemy).isEmpty(), 500);
+
+		server.runOnServer(mcServer -> {
+			var workers = workersAround(mcServer, stage);
+			WorkerEntity guard = workers.stream().filter(worker -> worker.getJob() == WorkerJob.SECURITY)
+					.findFirst().orElseThrow();
+			WorkerEntity laborer = workers.stream().filter(worker -> worker != guard)
+					.findFirst().orElseThrow();
+			if (!guard.isAlive() || !laborer.isAlive()) {
+				throw new AssertionError("Security worker did not keep the worker group alive");
+			}
+			guard.setTarget(laborer);
+			guard.setNoAi(false);
+		});
+		context.waitTicks(3);
+		server.runOnServer(mcServer -> {
+			var workers = workersAround(mcServer, stage);
+			WorkerEntity guard = workers.stream().filter(worker -> worker.getJob() == WorkerJob.SECURITY)
+					.findFirst().orElseThrow();
+			WorkerEntity laborer = workers.stream().filter(worker -> worker != guard)
+					.findFirst().orElseThrow();
+			if (guard.getTarget() == laborer) {
+				throw new AssertionError("A security worker treated an allied worker as an enemy");
+			}
+			guard.setNoAi(true);
+			laborer.setNoAi(true);
+			guard.snapTo(stage.getX() - 1.5, stage.getY(), stage.getZ() + 4.5, 180.0F, 0.0F);
+			laborer.snapTo(stage.getX() + 1.5, stage.getY(), stage.getZ() + 4.5, 180.0F, 0.0F);
+		});
+		server.runCommand("tp @p " + stage.getX() + " " + (stage.getY() + 1) + " "
+				+ (stage.getZ() - 3) + " 0 8");
+		server.runCommand("item replace entity @p weapon.mainhand with minecraft:air");
+		context.waitTicks(40);
+		context.takeScreenshot("hirelings_security_worker");
+	}
+
+	private static void hire(net.minecraft.server.level.ServerPlayer player, WorkerEntity worker) {
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD, WorkerEntity.HIRE_COST));
+		worker.mobInteract(player, InteractionHand.MAIN_HAND);
+		if (!worker.isOwnedBy(player) || !player.getMainHandItem().isEmpty()) {
+			throw new AssertionError("Survival hiring did not consume exactly the required emeralds");
+		}
+	}
+
+	private static void offerSecurityItem(net.minecraft.server.level.ServerPlayer player,
+			WorkerEntity guard, Item item) {
+		player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
+		guard.mobInteract(player, InteractionHand.MAIN_HAND);
+		if (!player.getMainHandItem().isEmpty()) {
+			throw new AssertionError("Security equipment was not consumed in survival: " + item);
+		}
+	}
+
+	private static java.util.List<WorkerEntity> workersAround(net.minecraft.server.MinecraftServer server,
+			BlockPos stage) {
+		return server.overworld().getEntitiesOfClass(WorkerEntity.class,
+				new AABB(stage).inflate(32.0));
 	}
 
 	private static void runRailBuilderBattery(ClientGameTestContext context, TestSingleplayerContext world) {

@@ -17,6 +17,7 @@ Right-click a worker you own while holding:
 - a hoe to make them a farmer;
 - a fishing rod to make them a fisher;
 - a sword, axe, bow, or crossbow to make them a hunter; or
+- a shield to make them a security worker; or
 - a clock to make them idle.
 
 The assignment position becomes the center of a 16-block work area. Miners collect
@@ -29,6 +30,17 @@ Workers have a private 18-slot inventory and collect their job drops. Right-clic
 with an empty hand for status; sneak-right-click with an empty hand to collect their
 inventory. Contents drop normally if a worker dies. Hired workers persist and idle
 workers follow their employer.
+
+### Security workers
+
+Hostile mobs treat workers as enemies, and every worker fights back when attacked.
+Security workers patrol their 16-block work area, prioritize mobs threatening nearby
+workers, and proactively intercept any hostile mob inside the area. Once a worker is
+assigned to security with a shield, right-click them with swords, axes, maces,
+tridents, shields, or humanoid armor to equip that item. One item is consumed in
+survival; replaced gear is returned to the player. Supplied equipment persists with
+the worker and drops if the worker dies. Same-owner workers and their employer are
+always treated as allies.
 
 ### Rail builders
 
@@ -71,6 +83,6 @@ Like other mobs, workers only perform jobs while their chunk is loaded.
 ## Development
 
 Requires JDK 25. Run `./gradlew clean build`; the remapped production JAR is written
-to `build/libs/hirelings-0.3.0.jar`. Run `./gradlew runGametest` for the client render
+to `build/libs/hirelings-0.4.0.jar`. Run `./gradlew runGametest` for the client render
 battery; screenshots land in `build/run-gametest/screenshots/`. See `VERIFY.md` for
 the release test record.
