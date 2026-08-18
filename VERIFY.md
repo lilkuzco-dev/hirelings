@@ -28,6 +28,17 @@ render battery:
   launcher's expected unauthenticated Mojang/Realms requests and graphics-driver option
   warning; no Hirelings exception, resource error, or render assertion occurred.
 
+## Release and shared-pack gate
+
+- GitHub release `v0.1.0` published with `hirelings-0.1.0.jar` built from tagged commit
+  `c35da35`; release asset SHA-512:
+  `c2799f6be7e57839c676df24695d12d7d7ab966f363e9ade312fb445365d49787fe079d4dc5165e28216ff4bf152af7b912a8e7983c1195dd7b510aa5f209de5`.
+- The committed installer manifest ships that exact URL and hash on both client and
+  server sides.
+- `tools/postship-check.sh` — PASS on 2026-08-18: client sync installed Hirelings,
+  convergence was a zero-change plan, the independent direct-jar hash table was clean,
+  and the complete 52-jar client set passed load compatibility.
+
 ## Automated live-world battery
 
 The battery used Carpet fake players only as a test driver; Carpet is not a runtime
