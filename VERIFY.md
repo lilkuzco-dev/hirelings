@@ -127,3 +127,7 @@ Run on 2026-08-18 against Minecraft 26.2:
 - GitHub release `v0.3.0` published from tagged commit `8ac8d1d`. The independently
   downloaded 72,132-byte JAR has SHA-512
   `62aa5211a322e92693f1191d12180065ad9c45d281333bcd196861470e8c7fc2d7d5b0db24e269f0fb5bc57919e7202b6f5cb8fb8bb5c61ca2236de73e9e2572`.
+- The shared both-sides manifest now resolves that exact release.
+  `tools/postship-check.sh` — PASS: client sync, zero-change convergence, independent
+  direct-JAR hashes, and the complete 52-mod load-compatibility gate all passed.
+  Client backup: `/Users/jessehagy/Library/Application Support/minecraft/mods-backup-20260818-131421`.
