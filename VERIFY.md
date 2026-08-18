@@ -131,3 +131,33 @@ Run on 2026-08-18 against Minecraft 26.2:
   `tools/postship-check.sh` — PASS: client sync, zero-change convergence, independent
   direct-JAR hashes, and the complete 52-mod load-compatibility gate all passed.
   Client backup: `/Users/jessehagy/Library/Application Support/minecraft/mods-backup-20260818-131421`.
+
+## Security workers 0.4.0 gate
+
+Run on 2026-08-18 against Minecraft 26.2:
+
+- `./gradlew clean test build` — PASS from pushed release commit `6f4c4ce`.
+  The production JAR contains the common hostility mixin, security patrol AI, client
+  armor renderer, and version `0.4.0` metadata.
+- `./gradlew runGametest` — PASS on the exact committed release source. In survival,
+  a hired guard accepted a shield, diamond sword, and all four diamond armor pieces;
+  every supplied stack was consumed and equipped in the expected slot.
+- A newly summoned husk selected a worker without first being attacked — PASS. The
+  security worker independently acquired and killed that hostile while both workers
+  remained alive. A forced same-owner worker target was cleared before an allied
+  attack, verifying the friendly-fire guard.
+- Equipped armor, weapon, and offhand shield rendered together without missing or
+  detached layers — PASS; visually inspected and archived in
+  [`docs/security_worker.png`](docs/security_worker.png).
+- Dedicated server startup — PASS. The common mixin applied under the server
+  environment, Hirelings initialized, the server reached `Done`, and shutdown saved
+  all dimensions cleanly.
+- GitHub release `v0.4.0` published from tagged commit `6f4c4ce`. The independently
+  downloaded 81,261-byte `hirelings-0.4.0.jar` is byte-for-byte identical to the clean
+  build and has SHA-512
+  `9bed9aee839eff250b6b7f959683a86753aaed5994927fbfbcce0d7c30e2f511aa5d57bc0070bede186559fb74c40d1dac23ae5b29c1ae98df2fdacf5081d27e`.
+- The pushed shared manifest ships that exact release on both client and server.
+  `tools/postship-check.sh` — PASS: the real client was updated, convergence produced
+  a zero-change plan, all direct-JAR hashes matched, and the complete 52-mod client
+  set plus 107 bundled components passed load compatibility. Client backup:
+  `/Users/jessehagy/Library/Application Support/minecraft/mods-backup-20260818-132643`.
