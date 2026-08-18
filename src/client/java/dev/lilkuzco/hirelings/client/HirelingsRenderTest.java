@@ -62,14 +62,17 @@ public class HirelingsRenderTest implements FabricClientGameTest {
 		BlockPos secondStart = firstStart.offset(0, 0, 3);
 		BlockPos secondEnd = secondStart.offset(8, 0, 0);
 		BlockPos gapSupport = secondStart.offset(4, -1, 0);
+		BlockPos thirdStart = secondStart.offset(0, 0, 4);
+		BlockPos thirdEnd = thirdStart.offset(8, 0, 0);
 		BlockPos chest = firstStart.offset(-2, 0, 0);
+		BlockPos tunnelChest = thirdStart.offset(-2, 0, 0);
 
 		server.runCommand("kill @e[type=!minecraft:player]");
 		context.waitTicks(25); // let the staged lineup finish its death/removal animation
 		server.runCommand("fill " + coords(firstStart.offset(-4, -1, -3)) + " "
-				+ coords(secondEnd.offset(3, -1, 3)) + " minecraft:stone");
+				+ coords(thirdEnd.offset(3, -1, 3)) + " minecraft:stone");
 		server.runCommand("fill " + coords(firstStart.offset(-4, 0, -3)) + " "
-				+ coords(secondEnd.offset(3, 4, 3)) + " minecraft:air");
+				+ coords(thirdEnd.offset(3, 7, 3)) + " minecraft:air");
 		server.runCommand("setblock " + coords(gapSupport) + " minecraft:air");
 		server.runCommand("setblock " + coords(chest) + " minecraft:chest");
 		server.runCommand("item replace block " + coords(chest) + " container.0 with minecraft:rail 9");
@@ -146,6 +149,42 @@ public class HirelingsRenderTest implements FabricClientGameTest {
 		server.runCommand("item replace entity @p weapon.mainhand with minecraft:air");
 		context.waitTicks(40);
 		context.takeScreenshot("hirelings_completed_rail_routes");
+
+		// A three-block-deep stone barrier wider and taller than the requested bore.
+		// The worker must leave a centered five-wide, five-high tunnel through it.
+		server.runCommand("fill " + coords(thirdStart.offset(3, 0, -5)) + " "
+				+ coords(thirdStart.offset(5, 7, 5)) + " minecraft:stone");
+		server.runCommand("setblock " + coords(tunnelChest) + " minecraft:chest");
+		server.runCommand("item replace block " + coords(tunnelChest) + " container.0 with minecraft:rail 7");
+		server.runCommand("item replace block " + coords(tunnelChest) + " container.1 with minecraft:powered_rail 2");
+		server.runCommand("item replace block " + coords(tunnelChest) + " container.2 with minecraft:redstone_torch 2");
+		server.runCommand("execute as @p run hirelings rail start " + coords(thirdStart));
+		server.runCommand("execute as @p run hirelings rail end " + coords(thirdEnd));
+		server.waitFor(mcServer -> {
+			var player = mcServer.getPlayerList().getPlayers().getFirst();
+			return player.level().getEntitiesOfClass(WorkerEntity.class,
+					player.getBoundingBox().inflate(64.0)).stream()
+					.anyMatch(worker -> worker.getJob() == WorkerJob.IDLE && worker.isOwnedBy(player));
+		}, 1200);
+		server.runOnServer(mcServer -> {
+			for (int depth = 3; depth <= 5; depth++) {
+				BlockPos center = thirdStart.offset(depth, 0, 0);
+				for (int width = -2; width <= 2; width++) {
+					for (int height = 0; height < 5; height++) {
+						var state = mcServer.overworld().getBlockState(center.offset(0, height, width));
+						boolean expectedRail = width == 0 && height == 0;
+						if (expectedRail ? !state.is(Blocks.RAIL) : !state.isAir()) {
+							throw new AssertionError("5x5 tunnel clearance failed at "
+									+ center.offset(0, height, width) + ": " + state);
+						}
+					}
+				}
+			}
+		});
+		server.runCommand("tp @p " + (thirdStart.getX() - 4) + " " + (railY + 2) + " "
+				+ (thirdStart.getZ() + 0.5) + " -90 4");
+		context.waitTicks(40);
+		context.takeScreenshot("hirelings_5x5_rail_tunnel");
 	}
 
 	private static String coords(BlockPos pos) {

@@ -104,3 +104,23 @@ Workers do not force chunks to stay loaded. Miners target exposed/reachable tagg
 ores rather than digging arbitrary tunnels, preventing uncontrolled excavation and
 unbounded pathing. Commands report and recall only workers loaded in the player's
 current dimension.
+
+## Rail tunnel 0.3.0 gate
+
+Run on 2026-08-18 against Minecraft 26.2:
+
+- `./gradlew clean test runGametest` — PASS, including all five route-planner tests
+  and the existing exact-supply and empty-depot recovery scenarios.
+- `./gradlew runServer` — PASS. The dedicated server loaded Hirelings 0.3.0, reached
+  `Done`, saved all dimensions, and shut down cleanly.
+- A worker encountered a three-block-deep stone barrier eleven blocks wide and eight
+  blocks tall — PASS. It excavated all 75 required blocks across three consecutive
+  route faces, producing an exact 5-wide by 5-high bore centered on the floor rail.
+- Every block in all three tunnel cross-sections was asserted after completion; the
+  center-floor cells were rails and the remaining 72 cells were air — PASS.
+- Tunnel progress uses a persisted route-step marker and keeps the center-floor block
+  until the rest of a face is clear, allowing interrupted faces to resume safely.
+- Block entities, unbreakable blocks, existing rails, redstone torches, and fluids are
+  protected. Tunneling respects `mob_griefing`, and spoil remains at the worksite.
+- The finished tunnel was visually inspected and archived in
+  [`docs/rail_builder_tunnel.png`](docs/rail_builder_tunnel.png).

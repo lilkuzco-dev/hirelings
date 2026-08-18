@@ -10,6 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -36,6 +37,7 @@ public class RailBuildGoal extends Goal {
 	private @Nullable Requirement pendingRequirement;
 	private int buildCooldown;
 	private int restockCooldown;
+	private int tunnelCooldown;
 
 	public RailBuildGoal(WorkerEntity worker) {
 		this.worker = worker;
@@ -83,6 +85,19 @@ public class RailBuildGoal extends Goal {
 			moveTo(railPos);
 			return;
 		}
+		TunnelScan tunnel = scanTunnel(level, route, worker.getRailStep());
+		if (tunnel.protectedBlock() != null) {
+			worker.setRailStatus("tunnel_blocked_at_" + tunnel.protectedBlock().toShortString());
+			moveToDepot(route);
+			return;
+		}
+		if (tunnel.target() != null) {
+			tunnel(level, railPos, tunnel.target());
+			return;
+		}
+		if (worker.isTunnelingRailStep()) {
+			worker.clearRailTunnelStep();
+		}
 		Requirement requirement = inspect(level, route, worker.getRailStep());
 		if (requirement.blocked()) {
 			worker.setRailStatus("blocked_at_" + railPos.toShortString());
@@ -118,6 +133,86 @@ public class RailBuildGoal extends Goal {
 		} else {
 			worker.setRailStatus("blocked_at_" + railPos.toShortString());
 		}
+	}
+
+	private TunnelScan scanTunnel(ServerLevel level, RailRoute route, int index) {
+		BlockPos railPos = route.positionAt(index);
+		if (!worker.isTunnelingRailStep() && !hasCentralBarrier(level, railPos)) {
+			return TunnelScan.CLEAR;
+		}
+		worker.markRailStepForTunneling();
+		Direction side = route.directionAt(index).getClockWise();
+		BlockPos protectedBlock = null;
+		BlockPos sideTarget = null;
+		BlockPos centerTarget = null;
+		BlockPos floorTarget = null;
+		double sideDistance = Double.MAX_VALUE;
+		double centerDistance = Double.MAX_VALUE;
+		for (int width = -2; width <= 2; width++) {
+			for (int height = 0; height < 5; height++) {
+				BlockPos pos = railPos.relative(side, width).above(height);
+				BlockState state = level.getBlockState(pos);
+				if (isTunnelClearance(state)) {
+					continue;
+				}
+				if (isProtectedTunnelBlock(level, pos, state)) {
+					protectedBlock = pos.immutable();
+					continue;
+				}
+				double distance = pos.distToCenterSqr(worker.position());
+				if (width != 0 && distance < sideDistance) {
+					sideTarget = pos.immutable();
+					sideDistance = distance;
+				} else if (width == 0 && height > 0 && distance < centerDistance) {
+					centerTarget = pos.immutable();
+					centerDistance = distance;
+				} else if (width == 0 && height == 0) {
+					floorTarget = pos.immutable();
+				}
+			}
+		}
+		if (protectedBlock != null) {
+			return new TunnelScan(null, protectedBlock);
+		}
+		// Keep the center floor as a persistent marker until the whole cross-section is clear.
+		return new TunnelScan(sideTarget != null ? sideTarget
+				: centerTarget != null ? centerTarget : floorTarget, null);
+	}
+
+	private static boolean hasCentralBarrier(ServerLevel level, BlockPos railPos) {
+		for (int height = 0; height < 5; height++) {
+			if (!isTunnelClearance(level.getBlockState(railPos.above(height)))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean isTunnelClearance(BlockState state) {
+		return state.isAir() || state.is(BlockTags.RAILS) || state.is(Blocks.REDSTONE_TORCH);
+	}
+
+	private static boolean isProtectedTunnelBlock(ServerLevel level, BlockPos pos, BlockState state) {
+		return level.getBlockEntity(pos) != null || state.getDestroySpeed(level, pos) < 0
+				|| !state.getFluidState().isEmpty();
+	}
+
+	private void tunnel(ServerLevel level, BlockPos railPos, BlockPos target) {
+		worker.setRailStatus("tunneling_5x5");
+		worker.getLookControl().setLookAt(target.getX() + 0.5, target.getY() + 0.5,
+				target.getZ() + 0.5);
+		// The far upper corner of a 5x5 face is just over five blocks from a
+		// centered worker, and pathfinding may stand it one block off-center.
+		if (target.distToCenterSqr(worker.position()) > 6.5 * 6.5) {
+			moveTo(railPos);
+			return;
+		}
+		worker.getNavigation().stop();
+		if (--tunnelCooldown > 0) {
+			return;
+		}
+		tunnelCooldown = adjustedTickDelay(1);
+		level.destroyBlock(target, true, worker);
 	}
 
 	private void handleRestock(ServerLevel level, RailRoute route) {
@@ -310,5 +405,9 @@ public class RailBuildGoal extends Goal {
 		static Requirement obstruction(BlockPos pos) {
 			return new Requirement(pos, null, 0, null, true, false);
 		}
+	}
+
+	private record TunnelScan(@Nullable BlockPos target, @Nullable BlockPos protectedBlock) {
+		private static final TunnelScan CLEAR = new TunnelScan(null, null);
 	}
 }

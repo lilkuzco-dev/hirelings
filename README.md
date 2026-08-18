@@ -44,10 +44,17 @@ The owned, loaded worker nearest the start becomes the rail builder. Routes run 
 X first and then Z, place powered rails with redstone torches every eight blocks, and
 can rise or fall by at most one block per straight horizontal rail (corners remain
 flat so the curved rail connects correctly). The worker adds foundation
-blocks only where the rail or torch needs support; it does not excavate solid terrain.
+blocks where the rail or torch needs support. When solid terrain blocks the route,
+the worker excavates a tunnel five blocks wide and five blocks high, centered on the
+rail with the track on the tunnel floor. Tunnel spoil drops at the worksite so the
+private inventory remains available for construction supplies. Block entities,
+unbreakable blocks, existing rails, and fluids are protected; the worker reports the
+blocked coordinate and waits instead of destroying them.
+
 If the next step lacks supplies, the worker returns to the start-side chests and waits.
 Adding the missing materials makes construction resume automatically. Route assignment
-and progress survive world saves. A route may contain up to 4,097 rails.
+and progress—including an unfinished tunnel face—survive world saves. A route may
+contain up to 4,097 rails. Construction and tunneling respect `mob_griefing`.
 
 ## Commands
 
@@ -64,6 +71,6 @@ Like other mobs, workers only perform jobs while their chunk is loaded.
 ## Development
 
 Requires JDK 25. Run `./gradlew clean build`; the remapped production JAR is written
-to `build/libs/hirelings-0.2.0.jar`. Run `./gradlew runGametest` for the client render
+to `build/libs/hirelings-0.3.0.jar`. Run `./gradlew runGametest` for the client render
 battery; screenshots land in `build/run-gametest/screenshots/`. See `VERIFY.md` for
 the release test record.

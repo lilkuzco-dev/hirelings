@@ -70,6 +70,7 @@ public class WorkerEntity extends PathfinderMob {
 	private @Nullable BlockPos railStart;
 	private @Nullable BlockPos railEnd;
 	private int railStep;
+	private int railTunnelStep = -1;
 	private String railStatus = "idle";
 	private NonNullList<ItemStack> inventory = NonNullList.withSize(INVENTORY_SIZE, ItemStack.EMPTY);
 	private boolean inventoryDropped;
@@ -144,7 +145,7 @@ public class WorkerEntity extends PathfinderMob {
 				&& (getJob() != WorkerJob.HUNTER || !isWithinWorkArea(getTarget().blockPosition()))) {
 			setTarget(null);
 		}
-		if (isHired() && tickCount % 10 == 0) {
+		if (isHired() && getJob() != WorkerJob.RAIL_BUILDER && tickCount % 10 == 0) {
 			collectNearbyDrops(level);
 		}
 	}
@@ -207,6 +208,7 @@ public class WorkerEntity extends PathfinderMob {
 			railStart = null;
 			railEnd = null;
 			railStep = 0;
+			railTunnelStep = -1;
 			railStatus = "idle";
 		}
 	}
@@ -220,6 +222,7 @@ public class WorkerEntity extends PathfinderMob {
 		railStart = route.start();
 		railEnd = route.end();
 		railStep = 0;
+		railTunnelStep = -1;
 		railStatus = "returning_to_depot";
 		homePos = route.start();
 		return true;
@@ -239,6 +242,18 @@ public class WorkerEntity extends PathfinderMob {
 
 	public void advanceRailStep() {
 		railStep++;
+	}
+
+	public boolean isTunnelingRailStep() {
+		return railTunnelStep == railStep;
+	}
+
+	public void markRailStepForTunneling() {
+		railTunnelStep = railStep;
+	}
+
+	public void clearRailTunnelStep() {
+		railTunnelStep = -1;
 	}
 
 	public String getRailStatus() {
@@ -471,6 +486,7 @@ public class WorkerEntity extends PathfinderMob {
 		output.storeNullable("hirelings_rail_start", BlockPos.CODEC, railStart);
 		output.storeNullable("hirelings_rail_end", BlockPos.CODEC, railEnd);
 		output.putInt("hirelings_rail_step", railStep);
+		output.putInt("hirelings_rail_tunnel_step", railTunnelStep);
 		ContainerHelper.saveAllItems(output, inventory);
 	}
 
@@ -488,6 +504,10 @@ public class WorkerEntity extends PathfinderMob {
 		railStart = input.read("hirelings_rail_start", BlockPos.CODEC).orElse(null);
 		railEnd = input.read("hirelings_rail_end", BlockPos.CODEC).orElse(null);
 		railStep = Math.max(0, input.getIntOr("hirelings_rail_step", 0));
+		railTunnelStep = input.getIntOr("hirelings_rail_tunnel_step", -1);
+		if (railTunnelStep != railStep) {
+			railTunnelStep = -1;
+		}
 		railStatus = getJob() == WorkerJob.RAIL_BUILDER ? "resuming" : "idle";
 		RailRoute route = getRailRoute();
 		if (getJob() == WorkerJob.RAIL_BUILDER && (route == null || railStep >= route.railCount())) {
@@ -495,6 +515,7 @@ public class WorkerEntity extends PathfinderMob {
 			railStart = null;
 			railEnd = null;
 			railStep = 0;
+			railTunnelStep = -1;
 			railStatus = "idle";
 		}
 		inventory = NonNullList.withSize(INVENTORY_SIZE, ItemStack.EMPTY);
