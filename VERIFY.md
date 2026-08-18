@@ -62,6 +62,9 @@ Re-run on 2026-08-18 with JDK 25 against Minecraft 26.2:
   correctly in [`docs/rail_builder_routes.png`](docs/rail_builder_routes.png).
 - Client logs contained only the known dev-launcher Mojang authentication and graphics
   option warnings; there was no Hirelings exception, missing resource, or assertion.
+- GitHub release `v0.2.0` published from tagged commit `671c16b`. The independently
+  downloaded `hirelings-0.2.0.jar` is 68,653 bytes with SHA-512
+  `9e1195b5b26a955af5b934275b47b7bf422e32dfb22716f25f03fd38c132241889742fd76f2688551e6aae0c47c2896e97de10da01ac6aa8916a040639971366`.
 
 ## Automated live-world battery
 
