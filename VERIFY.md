@@ -65,6 +65,11 @@ Re-run on 2026-08-18 with JDK 25 against Minecraft 26.2:
 - GitHub release `v0.2.0` published from tagged commit `671c16b`. The independently
   downloaded `hirelings-0.2.0.jar` is 68,653 bytes with SHA-512
   `9e1195b5b26a955af5b934275b47b7bf422e32dfb22716f25f03fd38c132241889742fd76f2688551e6aae0c47c2896e97de10da01ac6aa8916a040639971366`.
+- The shared installer manifest now resolves that exact release on both sides.
+  `tools/postship-check.sh` — PASS: the real client was updated, convergence produced
+  a zero-change plan, the independent direct-JAR hash table was clean, and all 52
+  client mods passed the load-compatibility gate. Client backup:
+  `/Users/jessehagy/Library/Application Support/minecraft/mods-backup-20260818-124714`.
 
 ## Automated live-world battery
 
