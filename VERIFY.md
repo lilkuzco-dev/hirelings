@@ -124,3 +124,6 @@ Run on 2026-08-18 against Minecraft 26.2:
   protected. Tunneling respects `mob_griefing`, and spoil remains at the worksite.
 - The finished tunnel was visually inspected and archived in
   [`docs/rail_builder_tunnel.png`](docs/rail_builder_tunnel.png).
+- GitHub release `v0.3.0` published from tagged commit `8ac8d1d`. The independently
+  downloaded 72,132-byte JAR has SHA-512
+  `62aa5211a322e92693f1191d12180065ad9c45d281333bcd196861470e8c7fc2d7d5b0db24e269f0fb5bc57919e7202b6f5cb8fb8bb5c61ca2236de73e9e2572`.
