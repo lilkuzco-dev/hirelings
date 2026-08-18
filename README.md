@@ -30,11 +30,33 @@ with an empty hand for status; sneak-right-click with an empty hand to collect t
 inventory. Contents drop normally if a worker dies. Hired workers persist and idle
 workers follow their employer.
 
+### Rail builders
+
+Put one or more chests within four blocks of the intended first rail and stock them
+with rails, powered rails, redstone torches, and support blocks. Supported foundation
+materials are cobblestone, stone, dirt, and any vanilla planks. Then record the route:
+
+1. Stand anywhere in the same dimension and run
+   `/hirelings rail start <x> <y> <z>` for the first rail.
+2. Run `/hirelings rail end <x> <y> <z>` for the last rail.
+
+The owned, loaded worker nearest the start becomes the rail builder. Routes run along
+X first and then Z, place powered rails with redstone torches every eight blocks, and
+can rise or fall by at most one block per straight horizontal rail (corners remain
+flat so the curved rail connects correctly). The worker adds foundation
+blocks only where the rail or torch needs support; it does not excavate solid terrain.
+If the next step lacks supplies, the worker returns to the start-side chests and waits.
+Adding the missing materials makes construction resume automatically. Route assignment
+and progress survive world saves. A route may contain up to 4,097 rails.
+
 ## Commands
 
 - `/hirelings status` lists your currently loaded workers.
 - `/hirelings recall` safely recalls your loaded workers in the current dimension
-  and makes the arrival point their new work center.
+  and makes the arrival point their new work center (rail builders retain their depot).
+- `/hirelings rail start <x> <y> <z>` records the first rail coordinate.
+- `/hirelings rail end <x> <y> <z>` assigns the route to the nearest owned, loaded
+  worker.
 - `/hirelings summon` creates an available worker and requires operator permission.
 
 Like other mobs, workers only perform jobs while their chunk is loaded.
@@ -42,6 +64,6 @@ Like other mobs, workers only perform jobs while their chunk is loaded.
 ## Development
 
 Requires JDK 25. Run `./gradlew clean build`; the remapped production JAR is written
-to `build/libs/hirelings-0.1.0.jar`. Run `./gradlew runGametest` for the client render
+to `build/libs/hirelings-0.2.0.jar`. Run `./gradlew runGametest` for the client render
 battery; screenshots land in `build/run-gametest/screenshots/`. See `VERIFY.md` for
 the release test record.

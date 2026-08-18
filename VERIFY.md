@@ -1,4 +1,4 @@
-# Hirelings 0.1.0 verification
+# Hirelings verification
 
 Date: 2026-08-15. Target: Minecraft 26.2, Fabric Loader 0.19.3,
 Fabric API 0.157.0+26.2, Loom 1.17, Gradle 9.5.1, JDK 25.
@@ -38,6 +38,30 @@ render battery:
 - `tools/postship-check.sh` — PASS on 2026-08-18: client sync installed Hirelings,
   convergence was a zero-change plan, the independent direct-jar hash table was clean,
   and the complete 52-jar client set passed load compatibility.
+
+## Rail builder 0.2.0 gate
+
+Re-run on 2026-08-18 with JDK 25 against Minecraft 26.2:
+
+- `./gradlew clean test runGametest` — PASS. Five route-planner tests cover cardinal
+  X-then-Z routing, endpoint inclusion, powered-rail cadence, legal slopes, and route
+  rejection limits.
+- `./gradlew runServer` — PASS. The dedicated server loaded Hirelings 0.2.0, recipes,
+  advancements, and biome modifications, reached `Done`, and shut down cleanly.
+- A real worker was hired, assigned through `/hirelings rail start` and
+  `/hirelings rail end`, and built an 11-rail route from exact chest supplies — PASS.
+  Powered rails and adjacent redstone torches were placed at indices 0 and 8.
+- The same worker was assigned a second route with the depot chest empty — PASS. It
+  returned to the start, reported `waiting_for_materials`, placed no rail, and remained
+  assigned.
+- The chest was replenished without issuing another worker command — PASS. The worker
+  withdrew the new supplies, completed all nine rails, announced completion, returned
+  to idle, and cleared its finished route state. A deliberate one-block foundation gap
+  was filled with exactly one cobblestone from the depot before its rail was placed.
+- The completed parallel routes, powered rails, torches, chest, and worker render
+  correctly in [`docs/rail_builder_routes.png`](docs/rail_builder_routes.png).
+- Client logs contained only the known dev-launcher Mojang authentication and graphics
+  option warnings; there was no Hirelings exception, missing resource, or assertion.
 
 ## Automated live-world battery
 

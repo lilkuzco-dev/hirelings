@@ -3,7 +3,7 @@
 	"id": "hirelings",
 	"version": "${version}",
 	"name": "Hirelings",
-	"description": "Hire persistent workers to mine, farm, fish, and hunt for you.",
+	"description": "Hire persistent workers to mine, farm, fish, hunt, and build supplied rail routes for you.",
 	"authors": [
 		"lilkuzco-dev"
 	],

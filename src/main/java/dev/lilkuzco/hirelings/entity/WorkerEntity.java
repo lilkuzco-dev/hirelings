@@ -4,7 +4,9 @@ import dev.lilkuzco.hirelings.entity.ai.FarmGoal;
 import dev.lilkuzco.hirelings.entity.ai.FishGoal;
 import dev.lilkuzco.hirelings.entity.ai.FollowEmployerGoal;
 import dev.lilkuzco.hirelings.entity.ai.MineGoal;
+import dev.lilkuzco.hirelings.entity.ai.RailBuildGoal;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
@@ -43,6 +45,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
@@ -64,6 +67,10 @@ public class WorkerEntity extends PathfinderMob {
 
 	private @Nullable UUID ownerUuid;
 	private @Nullable BlockPos homePos;
+	private @Nullable BlockPos railStart;
+	private @Nullable BlockPos railEnd;
+	private int railStep;
+	private String railStatus = "idle";
 	private NonNullList<ItemStack> inventory = NonNullList.withSize(INVENTORY_SIZE, ItemStack.EMPTY);
 	private boolean inventoryDropped;
 
@@ -100,6 +107,7 @@ public class WorkerEntity extends PathfinderMob {
 		goalSelector.addGoal(3, new MineGoal(this));
 		goalSelector.addGoal(3, new FarmGoal(this));
 		goalSelector.addGoal(3, new FishGoal(this));
+		goalSelector.addGoal(3, new RailBuildGoal(this));
 		goalSelector.addGoal(7, new WaterAvoidingRandomStrollGoal(this, 0.7) {
 			@Override
 			public boolean canUse() {
@@ -188,12 +196,66 @@ public class WorkerEntity extends PathfinderMob {
 			case FARMER -> new ItemStack(Items.IRON_HOE);
 			case FISHER -> new ItemStack(Items.FISHING_ROD);
 			case HUNTER -> new ItemStack(Items.IRON_SWORD);
+			case RAIL_BUILDER -> new ItemStack(Items.RAIL);
 			case IDLE -> ItemStack.EMPTY;
 		});
 		setDropChance(net.minecraft.world.entity.EquipmentSlot.MAINHAND, 0.0F);
 		if (job != WorkerJob.IDLE) {
 			homePos = blockPosition();
 		}
+		if (job != WorkerJob.RAIL_BUILDER) {
+			railStart = null;
+			railEnd = null;
+			railStep = 0;
+			railStatus = "idle";
+		}
+	}
+
+	public boolean assignRailRoute(BlockPos start, BlockPos end) {
+		RailRoute route = new RailRoute(start.immutable(), end.immutable());
+		if (!route.isValid()) {
+			return false;
+		}
+		setJob(WorkerJob.RAIL_BUILDER);
+		railStart = route.start();
+		railEnd = route.end();
+		railStep = 0;
+		railStatus = "returning_to_depot";
+		homePos = route.start();
+		return true;
+	}
+
+	public @Nullable RailRoute getRailRoute() {
+		if (railStart == null || railEnd == null) {
+			return null;
+		}
+		RailRoute route = new RailRoute(railStart, railEnd);
+		return route.isValid() ? route : null;
+	}
+
+	public int getRailStep() {
+		return railStep;
+	}
+
+	public void advanceRailStep() {
+		railStep++;
+	}
+
+	public String getRailStatus() {
+		return railStatus;
+	}
+
+	public void setRailStatus(String status) {
+		railStatus = status;
+	}
+
+	public void completeRailRoute() {
+		ServerPlayer employer = getEmployer();
+		if (employer != null) {
+			employer.sendSystemMessage(Component.translatable("message.hirelings.rail_complete",
+					railEnd == null ? "?" : railEnd.toShortString()));
+		}
+		setJob(WorkerJob.IDLE);
 	}
 
 	public @Nullable BlockPos getHomePos() {
@@ -214,7 +276,7 @@ public class WorkerEntity extends PathfinderMob {
 	}
 
 	@Override
-	protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+	public InteractionResult mobInteract(Player player, InteractionHand hand) {
 		ItemStack stack = player.getItemInHand(hand);
 		if (!isHired()) {
 			if (stack.is(Items.EMERALD) && stack.getCount() >= HIRE_COST) {
@@ -325,6 +387,44 @@ public class WorkerEntity extends PathfinderMob {
 		return inventory.stream().mapToInt(ItemStack::getCount).sum();
 	}
 
+	public int countInventory(Predicate<ItemStack> predicate) {
+		return inventory.stream().filter(predicate).mapToInt(ItemStack::getCount).sum();
+	}
+
+	public boolean consumeInventory(Predicate<ItemStack> predicate, int amount) {
+		if (countInventory(predicate) < amount) {
+			return false;
+		}
+		int remaining = amount;
+		for (int i = 0; i < inventory.size() && remaining > 0; i++) {
+			ItemStack stack = inventory.get(i);
+			if (!stack.isEmpty() && predicate.test(stack)) {
+				int taken = Math.min(remaining, stack.getCount());
+				stack.shrink(taken);
+				remaining -= taken;
+				if (stack.isEmpty()) {
+					inventory.set(i, ItemStack.EMPTY);
+				}
+			}
+		}
+		return true;
+	}
+
+	public @Nullable Item consumeOneMatching(Predicate<ItemStack> predicate) {
+		for (int i = 0; i < inventory.size(); i++) {
+			ItemStack stack = inventory.get(i);
+			if (!stack.isEmpty() && predicate.test(stack)) {
+				Item item = stack.getItem();
+				stack.shrink(1);
+				if (stack.isEmpty()) {
+					inventory.set(i, ItemStack.EMPTY);
+				}
+				return item;
+			}
+		}
+		return null;
+	}
+
 	private int transferInventoryTo(Player player) {
 		int transferred = 0;
 		for (int i = 0; i < inventory.size(); i++) {
@@ -368,6 +468,9 @@ public class WorkerEntity extends PathfinderMob {
 		output.putString("hirelings_owner", ownerUuid == null ? "" : ownerUuid.toString());
 		output.putString("hirelings_job", getJob().id());
 		output.storeNullable("hirelings_home", BlockPos.CODEC, homePos);
+		output.storeNullable("hirelings_rail_start", BlockPos.CODEC, railStart);
+		output.storeNullable("hirelings_rail_end", BlockPos.CODEC, railEnd);
+		output.putInt("hirelings_rail_step", railStep);
 		ContainerHelper.saveAllItems(output, inventory);
 	}
 
@@ -382,6 +485,18 @@ public class WorkerEntity extends PathfinderMob {
 		}
 		entityData.set(JOB, WorkerJob.byId(input.getStringOr("hirelings_job", "idle")).id());
 		homePos = input.read("hirelings_home", BlockPos.CODEC).orElse(null);
+		railStart = input.read("hirelings_rail_start", BlockPos.CODEC).orElse(null);
+		railEnd = input.read("hirelings_rail_end", BlockPos.CODEC).orElse(null);
+		railStep = Math.max(0, input.getIntOr("hirelings_rail_step", 0));
+		railStatus = getJob() == WorkerJob.RAIL_BUILDER ? "resuming" : "idle";
+		RailRoute route = getRailRoute();
+		if (getJob() == WorkerJob.RAIL_BUILDER && (route == null || railStep >= route.railCount())) {
+			entityData.set(JOB, WorkerJob.IDLE.id());
+			railStart = null;
+			railEnd = null;
+			railStep = 0;
+			railStatus = "idle";
+		}
 		inventory = NonNullList.withSize(INVENTORY_SIZE, ItemStack.EMPTY);
 		ContainerHelper.loadAllItems(input, inventory);
 		if (isHired()) {
