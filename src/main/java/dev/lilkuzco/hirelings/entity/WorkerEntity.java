@@ -89,7 +89,10 @@ public class WorkerEntity extends PathfinderMob {
 				.add(Attributes.MAX_HEALTH, 24.0)
 				.add(Attributes.MOVEMENT_SPEED, 0.32)
 				.add(Attributes.ATTACK_DAMAGE, 4.0)
-				.add(Attributes.FOLLOW_RANGE, 24.0);
+				.add(Attributes.FOLLOW_RANGE, 24.0)
+				.add(Attributes.BLOCK_BREAK_SPEED)
+				.add(Attributes.MINING_EFFICIENCY)
+				.add(Attributes.SUBMERGED_MINING_SPEED);
 	}
 
 	public static boolean checkSpawnRules(EntityType<? extends Mob> type, LevelAccessor level,
@@ -216,7 +219,13 @@ public class WorkerEntity extends PathfinderMob {
 	}
 
 	public void setJob(WorkerJob job) {
-		if (getJob() == WorkerJob.SECURITY && job != WorkerJob.SECURITY) {
+		WorkerJob previousJob = getJob();
+		ItemStack preservedRailTool = previousJob == WorkerJob.RAIL_BUILDER
+				&& job == WorkerJob.RAIL_BUILDER && isPickaxe(getMainHandItem())
+				? getMainHandItem().copy() : ItemStack.EMPTY;
+		if ((previousJob == WorkerJob.SECURITY && job != WorkerJob.SECURITY)
+				|| (previousJob == WorkerJob.RAIL_BUILDER && job != WorkerJob.RAIL_BUILDER
+						&& isPickaxe(getMainHandItem()))) {
 			stowSuppliedMainHand();
 		}
 		entityData.set(JOB, job.id());
@@ -228,10 +237,14 @@ public class WorkerEntity extends PathfinderMob {
 			case FISHER -> new ItemStack(Items.FISHING_ROD);
 			case HUNTER -> new ItemStack(Items.IRON_SWORD);
 			case SECURITY -> ItemStack.EMPTY;
-			case RAIL_BUILDER -> new ItemStack(Items.RAIL);
+			case RAIL_BUILDER -> preservedRailTool;
 			case IDLE -> ItemStack.EMPTY;
 		});
-		setDropChance(net.minecraft.world.entity.EquipmentSlot.MAINHAND, 0.0F);
+		if (job == WorkerJob.RAIL_BUILDER && !preservedRailTool.isEmpty()) {
+			setGuaranteedDrop(EquipmentSlot.MAINHAND);
+		} else {
+			setDropChance(EquipmentSlot.MAINHAND, 0.0F);
+		}
 		if (job != WorkerJob.IDLE) {
 			homePos = blockPosition();
 		}
@@ -256,7 +269,13 @@ public class WorkerEntity extends PathfinderMob {
 		if (!route.isValid()) {
 			return false;
 		}
+		ItemStack storedPickaxe = getJob() == WorkerJob.RAIL_BUILDER
+				? ItemStack.EMPTY : takeStoredPickaxe();
 		setJob(WorkerJob.RAIL_BUILDER);
+		if (getMainHandItem().isEmpty() && !storedPickaxe.isEmpty()) {
+			setItemSlot(EquipmentSlot.MAINHAND, storedPickaxe);
+			setGuaranteedDrop(EquipmentSlot.MAINHAND);
+		}
 		railStart = route.start();
 		railEnd = route.end();
 		railStep = 0;
@@ -358,6 +377,13 @@ public class WorkerEntity extends PathfinderMob {
 			return InteractionResult.SUCCESS;
 		}
 
+		if (getJob() == WorkerJob.RAIL_BUILDER && isPickaxe(stack)) {
+			if (!level().isClientSide()) {
+				equipRailBuilderPickaxe(player, stack);
+			}
+			return InteractionResult.SUCCESS;
+		}
+
 		EquipmentSlot securitySlot = securityEquipmentSlot(stack);
 		if (securitySlot != null && (getJob() == WorkerJob.SECURITY || stack.is(Items.SHIELD))) {
 			if (!level().isClientSide()) {
@@ -395,6 +421,26 @@ public class WorkerEntity extends PathfinderMob {
 			return InteractionResult.SUCCESS;
 		}
 		return super.mobInteract(player, hand);
+	}
+
+	private void equipRailBuilderPickaxe(Player player, ItemStack offered) {
+		ItemStack previous = isPickaxe(getMainHandItem()) ? getMainHandItem().copy() : ItemStack.EMPTY;
+		ItemStack equipped = offered.copyWithCount(1);
+		setItemSlot(EquipmentSlot.MAINHAND, equipped);
+		setGuaranteedDrop(EquipmentSlot.MAINHAND);
+		if (!player.isCreative()) {
+			offered.shrink(1);
+		}
+		if (!previous.isEmpty()) {
+			ItemStack returning = previous.copy();
+			player.getInventory().add(returning);
+			if (!returning.isEmpty()) {
+				player.drop(returning, false);
+			}
+		}
+		player.sendSystemMessage(Component.translatable(previous.isEmpty()
+				? "message.hirelings.rail_tool_equipped" : "message.hirelings.rail_tool_replaced",
+				equipped.getHoverName()));
 	}
 
 	private void equipSecurityItem(Player player, ItemStack offered, EquipmentSlot slot) {
@@ -435,8 +481,7 @@ public class WorkerEntity extends PathfinderMob {
 	}
 
 	private static @Nullable WorkerJob jobFor(ItemStack stack) {
-		if (isAny(stack, Items.WOODEN_PICKAXE, Items.STONE_PICKAXE, Items.IRON_PICKAXE,
-				Items.GOLDEN_PICKAXE, Items.DIAMOND_PICKAXE, Items.NETHERITE_PICKAXE)) {
+		if (isPickaxe(stack)) {
 			return WorkerJob.MINER;
 		}
 		if (isAny(stack, Items.WOODEN_HOE, Items.STONE_HOE, Items.IRON_HOE,
@@ -456,6 +501,11 @@ public class WorkerEntity extends PathfinderMob {
 			return WorkerJob.IDLE;
 		}
 		return null;
+	}
+
+	private static boolean isPickaxe(ItemStack stack) {
+		return isAny(stack, Items.WOODEN_PICKAXE, Items.STONE_PICKAXE, Items.IRON_PICKAXE,
+				Items.GOLDEN_PICKAXE, Items.DIAMOND_PICKAXE, Items.NETHERITE_PICKAXE);
 	}
 
 	private static boolean isAny(ItemStack stack, net.minecraft.world.item.Item... items) {
@@ -527,6 +577,20 @@ public class WorkerEntity extends PathfinderMob {
 			}
 		}
 		return null;
+	}
+
+	private ItemStack takeStoredPickaxe() {
+		for (int i = 0; i < inventory.size(); i++) {
+			ItemStack stack = inventory.get(i);
+			if (isPickaxe(stack)) {
+				ItemStack pickaxe = stack.split(1);
+				if (stack.isEmpty()) {
+					inventory.set(i, ItemStack.EMPTY);
+				}
+				return pickaxe;
+			}
+		}
+		return ItemStack.EMPTY;
 	}
 
 	private int transferInventoryTo(Player player) {

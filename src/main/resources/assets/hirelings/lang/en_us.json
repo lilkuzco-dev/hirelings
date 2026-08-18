@@ -13,6 +13,8 @@
 	"message.hirelings.collected": "Collected %s items from the worker.",
 	"message.hirelings.security_equipped": "Security worker equipped %s.",
 	"message.hirelings.security_replaced": "Security worker equipped %s and returned the previous item.",
+	"message.hirelings.rail_tool_equipped": "Rail builder equipped %s for tunneling.",
+	"message.hirelings.rail_tool_replaced": "Rail builder equipped %s and returned the previous pickaxe.",
 	"message.hirelings.rail_complete": "Rail route completed at %s.",
 	"message.hirelings.notice_used": "An available worker answered your notice.",
 	"message.hirelings.notice_blocked": "The worker needs two clear blocks above the placement spot.",

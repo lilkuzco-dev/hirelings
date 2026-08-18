@@ -58,8 +58,14 @@ can rise or fall by at most one block per straight horizontal rail (corners rema
 flat so the curved rail connects correctly). The worker adds foundation
 blocks where the rail or torch needs support. When solid terrain blocks the route,
 the worker excavates a tunnel five blocks wide and five blocks high, centered on the
-rail with the track on the tunnel floor. Tunnel spoil drops at the worksite so the
-private inventory remains available for construction supplies. Block entities,
+rail with the track on the tunnel floor. A bare-handed rail builder breaks at normal
+player hand speed. After assigning the route, right-click the rail builder with any
+pickaxe to equip it without replacing the route; its material, Efficiency enchantment,
+other enchantments, and durability are preserved and used exactly like the same tool
+in a player's hands. Replacing a supplied pickaxe returns the old one, and completing
+or leaving the rail job stores the tool in the worker's inventory; the next rail route
+automatically re-equips it. Tunnel spoil drops at the worksite so the private inventory
+remains available for construction supplies. Block entities,
 unbreakable blocks, existing rails, and fluids are protected; the worker reports the
 blocked coordinate and waits instead of destroying them.
 
@@ -83,6 +89,6 @@ Like other mobs, workers only perform jobs while their chunk is loaded.
 ## Development
 
 Requires JDK 25. Run `./gradlew clean build`; the remapped production JAR is written
-to `build/libs/hirelings-0.4.0.jar`. Run `./gradlew runGametest` for the client render
+to `build/libs/hirelings-0.5.0.jar`. Run `./gradlew runGametest` for the client render
 battery; screenshots land in `build/run-gametest/screenshots/`. See `VERIFY.md` for
 the release test record.

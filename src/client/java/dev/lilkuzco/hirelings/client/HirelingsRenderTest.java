@@ -4,16 +4,20 @@ import dev.lilkuzco.hirelings.entity.WorkerEntity;
 import dev.lilkuzco.hirelings.entity.WorkerJob;
 import java.util.Comparator;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 
@@ -286,6 +290,56 @@ public class HirelingsRenderTest implements FabricClientGameTest {
 		server.runCommand("item replace block " + coords(tunnelChest) + " container.2 with minecraft:redstone_torch 2");
 		server.runCommand("execute as @p run hirelings rail start " + coords(thirdStart));
 		server.runCommand("execute as @p run hirelings rail end " + coords(thirdEnd));
+		server.runOnServer(mcServer -> {
+			var player = mcServer.getPlayerList().getPlayers().getFirst();
+			WorkerEntity worker = ownedWorker(player);
+			player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STONE_PICKAXE));
+			worker.mobInteract(player, InteractionHand.MAIN_HAND);
+			if (worker.getJob() != WorkerJob.RAIL_BUILDER || worker.getRailRoute() == null
+					|| !worker.getMainHandItem().is(Items.STONE_PICKAXE)) {
+				throw new AssertionError("A supplied pickaxe replaced the rail assignment instead of equipping");
+			}
+		});
+		server.waitFor(mcServer -> {
+			var player = mcServer.getPlayerList().getPlayers().getFirst();
+			WorkerEntity worker = ownedWorker(player);
+			return worker.getRailStatus().equals("tunneling_5x5")
+					&& thirdStart.distToCenterSqr(worker.position()) <= 8.0 * 8.0;
+		}, 300);
+		server.runCommand("tp @p " + (thirdStart.getX() - 4) + " " + (railY + 2) + " "
+				+ (thirdStart.getZ() + 0.5) + " -90 4");
+		context.waitTicks(5);
+		context.takeScreenshot("hirelings_tunnel_break_progress");
+		server.runOnServer(mcServer -> {
+			if (countTunnelStone(mcServer, thirdStart) != 75) {
+				throw new AssertionError("Stone pickaxe broke a tunnel block faster than player timing");
+			}
+		});
+		server.waitFor(mcServer -> countTunnelStone(mcServer, thirdStart) < 75, 30);
+
+		// Replace the stone pick with an Efficiency V diamond pick. The exact enchanted
+		// stack must stay on the rail builder and accelerate the remaining tunnel faces.
+		server.runOnServer(mcServer -> {
+			var player = mcServer.getPlayerList().getPlayers().getFirst();
+			WorkerEntity worker = ownedWorker(player);
+			ItemStack pickaxe = new ItemStack(Items.DIAMOND_PICKAXE);
+			var enchantments = mcServer.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
+			pickaxe.enchant(enchantments.getOrThrow(Enchantments.EFFICIENCY), 5);
+			player.setItemInHand(InteractionHand.MAIN_HAND, pickaxe);
+			worker.mobInteract(player, InteractionHand.MAIN_HAND);
+		});
+		context.waitTicks(2);
+		server.runOnServer(mcServer -> {
+			var player = mcServer.getPlayerList().getPlayers().getFirst();
+			WorkerEntity worker = ownedWorker(player);
+			var efficiency = mcServer.registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
+					.getOrThrow(Enchantments.EFFICIENCY);
+			if (!worker.getMainHandItem().is(Items.DIAMOND_PICKAXE)
+					|| EnchantmentHelper.getItemEnchantmentLevel(efficiency, worker.getMainHandItem()) != 5
+					|| worker.getAttributeValue(Attributes.MINING_EFFICIENCY) < 25.0) {
+				throw new AssertionError("Efficiency V was not preserved as worker mining speed");
+			}
+		});
 		server.waitFor(mcServer -> {
 			var player = mcServer.getPlayerList().getPlayers().getFirst();
 			return player.level().getEntitiesOfClass(WorkerEntity.class,
@@ -293,6 +347,16 @@ public class HirelingsRenderTest implements FabricClientGameTest {
 					.anyMatch(worker -> worker.getJob() == WorkerJob.IDLE && worker.isOwnedBy(player));
 		}, 1200);
 		server.runOnServer(mcServer -> {
+			var player = mcServer.getPlayerList().getPlayers().getFirst();
+			WorkerEntity worker = ownedWorker(player);
+			var efficiency = mcServer.registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
+					.getOrThrow(Enchantments.EFFICIENCY);
+			if (!worker.getMainHandItem().isEmpty()
+					|| worker.countInventory(stack -> stack.is(Items.DIAMOND_PICKAXE)
+							&& stack.getDamageValue() > 0
+							&& EnchantmentHelper.getItemEnchantmentLevel(efficiency, stack) == 5) != 1) {
+				throw new AssertionError("Completed rail job did not preserve the used enchanted pickaxe");
+			}
 			for (int depth = 3; depth <= 5; depth++) {
 				BlockPos center = thirdStart.offset(depth, 0, 0);
 				for (int width = -2; width <= 2; width++) {
@@ -311,6 +375,37 @@ public class HirelingsRenderTest implements FabricClientGameTest {
 				+ (thirdStart.getZ() + 0.5) + " -90 4");
 		context.waitTicks(40);
 		context.takeScreenshot("hirelings_5x5_rail_tunnel");
+		server.runOnServer(mcServer -> {
+			var player = mcServer.getPlayerList().getPlayers().getFirst();
+			WorkerEntity worker = ownedWorker(player);
+			BlockPos reuseStart = thirdEnd.offset(0, 0, 2);
+			if (!worker.assignRailRoute(reuseStart, reuseStart.offset(1, 0, 0))
+					|| !worker.getMainHandItem().is(Items.DIAMOND_PICKAXE)
+					|| worker.getMainHandItem().getDamageValue() <= 0) {
+				throw new AssertionError("A stored tunnel pickaxe was not reused for the next rail route");
+			}
+			worker.setJob(WorkerJob.IDLE);
+		});
+	}
+
+	private static WorkerEntity ownedWorker(net.minecraft.server.level.ServerPlayer player) {
+		return player.level().getEntitiesOfClass(WorkerEntity.class,
+				player.getBoundingBox().inflate(64.0), worker -> worker.isOwnedBy(player)).getFirst();
+	}
+
+	private static int countTunnelStone(net.minecraft.server.MinecraftServer server, BlockPos start) {
+		int count = 0;
+		for (int depth = 3; depth <= 5; depth++) {
+			BlockPos center = start.offset(depth, 0, 0);
+			for (int width = -2; width <= 2; width++) {
+				for (int height = 0; height < 5; height++) {
+					if (server.overworld().getBlockState(center.offset(0, height, width)).is(Blocks.STONE)) {
+						count++;
+					}
+				}
+			}
+		}
+		return count;
 	}
 
 	private static String coords(BlockPos pos) {

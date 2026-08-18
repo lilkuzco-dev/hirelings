@@ -5,6 +5,7 @@ import dev.lilkuzco.hirelings.entity.RailRoute;
 import dev.lilkuzco.hirelings.entity.WorkerEntity;
 import dev.lilkuzco.hirelings.entity.WorkerJob;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -13,6 +14,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.Container;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -37,7 +39,10 @@ public class RailBuildGoal extends Goal {
 	private @Nullable Requirement pendingRequirement;
 	private int buildCooldown;
 	private int restockCooldown;
-	private int tunnelCooldown;
+	private @Nullable BlockPos activeTunnelTarget;
+	private @Nullable BlockState activeTunnelState;
+	private float tunnelBreakProgress;
+	private int tunnelCrackStage = -1;
 
 	public RailBuildGoal(WorkerEntity worker) {
 		this.worker = worker;
@@ -69,6 +74,7 @@ public class RailBuildGoal extends Goal {
 			return;
 		}
 		if (!level.getGameRules().get(GameRules.MOB_GRIEFING)) {
+			clearTunnelBreaking(level);
 			worker.setRailStatus("mob_griefing_disabled");
 			moveToDepot(route);
 			return;
@@ -87,6 +93,7 @@ public class RailBuildGoal extends Goal {
 		}
 		TunnelScan tunnel = scanTunnel(level, route, worker.getRailStep());
 		if (tunnel.protectedBlock() != null) {
+			clearTunnelBreaking(level);
 			worker.setRailStatus("tunnel_blocked_at_" + tunnel.protectedBlock().toShortString());
 			moveToDepot(route);
 			return;
@@ -95,6 +102,7 @@ public class RailBuildGoal extends Goal {
 			tunnel(level, railPos, tunnel.target());
 			return;
 		}
+		clearTunnelBreaking(level);
 		if (worker.isTunnelingRailStep()) {
 			worker.clearRailTunnelStep();
 		}
@@ -208,11 +216,45 @@ public class RailBuildGoal extends Goal {
 			return;
 		}
 		worker.getNavigation().stop();
-		if (--tunnelCooldown > 0) {
+		BlockState state = level.getBlockState(target);
+		if (!target.equals(activeTunnelTarget) || !state.equals(activeTunnelState)) {
+			clearTunnelBreaking(level);
+			activeTunnelTarget = target.immutable();
+			activeTunnelState = state;
+		}
+		if (worker.tickCount % 5 == 0) {
+			worker.swing(InteractionHand.MAIN_HAND);
+		}
+		tunnelBreakProgress += WorkerBlockBreaking.progressPerTick(worker, state, level, target);
+		int crackStage = Math.min(9, (int) (tunnelBreakProgress * 10.0F));
+		if (crackStage != tunnelCrackStage) {
+			tunnelCrackStage = crackStage;
+			level.destroyBlockProgress(worker.getId(), target, crackStage);
+		}
+		if (tunnelBreakProgress < 1.0F) {
 			return;
 		}
-		tunnelCooldown = adjustedTickDelay(1);
-		level.destroyBlock(target, true, worker);
+
+		ItemStack tool = worker.getMainHandItem();
+		List<ItemStack> drops = Block.getDrops(state, level, target, level.getBlockEntity(target), worker,
+				tool.copy());
+		if (level.destroyBlock(target, false, worker)) {
+			for (ItemStack drop : drops) {
+				Block.popResource(level, target, drop);
+			}
+			tool.getItem().mineBlock(tool, level, state, target, worker);
+		}
+		clearTunnelBreaking(level);
+	}
+
+	private void clearTunnelBreaking(ServerLevel level) {
+		if (activeTunnelTarget != null) {
+			level.destroyBlockProgress(worker.getId(), activeTunnelTarget, -1);
+		}
+		activeTunnelTarget = null;
+		activeTunnelState = null;
+		tunnelBreakProgress = 0.0F;
+		tunnelCrackStage = -1;
 	}
 
 	private void handleRestock(ServerLevel level, RailRoute route) {
@@ -393,6 +435,9 @@ public class RailBuildGoal extends Goal {
 	@Override
 	public void stop() {
 		pendingRequirement = null;
+		if (worker.level() instanceof ServerLevel level) {
+			clearTunnelBreaking(level);
+		}
 		worker.getNavigation().stop();
 	}
 
