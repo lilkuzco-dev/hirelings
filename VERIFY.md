@@ -161,3 +161,35 @@ Run on 2026-08-18 against Minecraft 26.2:
   a zero-change plan, all direct-JAR hashes matched, and the complete 52-mod client
   set plus 107 bundled components passed load compatibility. Client backup:
   `/Users/jessehagy/Library/Application Support/minecraft/mods-backup-20260818-132643`.
+
+## Player-rate tunnel mining 0.5.0 gate
+
+Run on 2026-08-18 against Minecraft 26.2:
+
+- `./gradlew clean test build` — PASS from pushed release commit `be3c604`.
+- `./gradlew runGametest` — PASS on the exact tagged release source. A stone pickaxe
+  left all 75 barrier blocks intact through the first five mining ticks, then removed
+  the first block within the normal player interval; tunnel blocks are no longer
+  destroyed instantly.
+- Replacing that tool with an Efficiency V diamond pickaxe preserved the enchantment
+  and supplied the worker with the expected +25 mining-efficiency attribute — PASS.
+  The completed tool had taken durability damage, was stored instead of deleted, and
+  was automatically re-equipped with the same damage on the next rail route.
+- Mining now uses the player survival calculation for tool destroy speed, correct-tool
+  penalties, Efficiency, haste/fatigue, block-break speed, submerged mining speed, and
+  the airborne penalty. Normal tool-derived drops, Fortune/Silk Touch behavior,
+  durability, swing animation, and block-crack stages are retained.
+- The in-progress capture was visually inspected: the full wall remained intact at
+  the timing checkpoint and the worker visibly held its stone pickaxe. The completion
+  capture showed the exact 5-wide by 5-high bore and finished rail line.
+- Dedicated server startup — PASS. Hirelings 0.5.0 initialized, the server reached
+  `Done`, and an exact-session `stop` saved all dimensions and exited cleanly.
+- GitHub release `v0.5.0` published from tagged commit `be3c604`. The independently
+  downloaded 86,706-byte `hirelings-0.5.0.jar` is byte-for-byte identical to the clean
+  build and has SHA-512
+  `c359d690e1ef153967ee3005044d930c92cde7f939a1c130a7ec1d0aebe3ab5a86efb54c6eae78b0a4d986252825b33d943b6f9761fe046c55d2c7d70f778cdc`.
+- The pushed shared manifest ships that exact release on both client and server.
+  `tools/postship-check.sh` — PASS: the real client was updated, convergence produced
+  a zero-change plan, all direct-JAR hashes matched, and the complete 52-mod client
+  set plus 107 bundled components passed load compatibility. Client backup:
+  `/Users/jessehagy/Library/Application Support/minecraft/mods-backup-20260818-134206`.
