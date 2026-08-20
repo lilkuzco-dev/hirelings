@@ -9,6 +9,11 @@ block with two blocks of clear space above it. An available worker will arrive.
 Workers also spawn rarely in temperate overworld biomes. Give an available worker
 **8 emeralds** to hire them.
 
+When War Front is installed, a city citizen can also be recruited directly. Hold at
+least **8 emeralds** and sneak-right-click the citizen. The citizen is removed from
+the city's persistent population roster and becomes your hired worker; a normal
+right-click still opens the citizen's market screen.
+
 ## Assigning work
 
 Right-click a worker you own while holding:
@@ -89,6 +94,6 @@ Like other mobs, workers only perform jobs while their chunk is loaded.
 ## Development
 
 Requires JDK 25. Run `./gradlew clean build`; the remapped production JAR is written
-to `build/libs/hirelings-0.5.0.jar`. Run `./gradlew runGametest` for the client render
+to `build/libs/hirelings-0.6.0.jar`. Run `./gradlew runGametest` for the client render
 battery; screenshots land in `build/run-gametest/screenshots/`. See `VERIFY.md` for
 the release test record.

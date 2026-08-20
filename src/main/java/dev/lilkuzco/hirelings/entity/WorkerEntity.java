@@ -201,6 +201,21 @@ public class WorkerEntity extends PathfinderMob {
 		return ownerUuid != null && ownerUuid.equals(player.getUUID());
 	}
 
+	/** Assigns this available worker to a player without charging them. Callers own payment. */
+	public boolean hire(Player player) {
+		if (isHired()) {
+			return false;
+		}
+		ownerUuid = player.getUUID();
+		homePos = blockPosition();
+		setPersistenceRequired();
+		if (!level().isClientSide()) {
+			player.sendSystemMessage(Component.translatable("message.hirelings.hired", getDisplayName()));
+			player.sendSystemMessage(Component.translatable("message.hirelings.hired_help"));
+		}
+		return true;
+	}
+
 	public boolean isFriendly(Entity entity) {
 		if (ownerUuid == null) return false;
 		return entity instanceof Player player && ownerUuid.equals(player.getUUID())
@@ -356,11 +371,7 @@ public class WorkerEntity extends PathfinderMob {
 					if (!player.isCreative()) {
 						stack.shrink(HIRE_COST);
 					}
-					ownerUuid = player.getUUID();
-					homePos = blockPosition();
-					setPersistenceRequired();
-					player.sendSystemMessage(Component.translatable("message.hirelings.hired", getDisplayName()));
-					player.sendSystemMessage(Component.translatable("message.hirelings.hired_help"));
+					hire(player);
 				}
 				return InteractionResult.SUCCESS;
 			}
