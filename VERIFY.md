@@ -193,3 +193,54 @@ Run on 2026-08-18 against Minecraft 26.2:
   a zero-change plan, all direct-JAR hashes matched, and the complete 52-mod client
   set plus 107 bundled components passed load compatibility. Client backup:
   `/Users/jessehagy/Library/Application Support/minecraft/mods-backup-20260818-134206`.
+
+## Working-tree recovery and health check — 0.6.0 (2026-08-20)
+
+During a folder-wide audit, **33 of this repo's 50 committed files were missing from the
+working tree** — the whole of `src/main/java`, the client renderer, every resource, the
+build files and the gradle wrapper. Seventeen files survived.
+
+### What did it
+
+Unknown, and worth saying so rather than guessing. What the evidence rules out:
+
+- **Not a git operation.** The reflog holds nothing but commits — no checkout, no reset,
+  no clean, no rebase.
+- **Not lost work.** `git status` showed 33 deletions and *nothing else*: zero modified
+  files, zero untracked files outside `build/`, `.gradle/`, `run/` and `logs/`. Absence
+  only, with no new content anywhere. Nobody had work in flight here to destroy.
+- **Not lost from history.** `HEAD` was `c922cba`, matched `origin/main` exactly, and
+  origin held all 50 files.
+
+The surviving files were last modified 2026-08-18 and 2026-08-19, so nothing wrote to this
+tree today; the directory mtime moved but the files in it did not.
+
+### Recovery, and proof it is the real thing
+
+`git restore -- .` — 50/50 tracked files back, working tree clean.
+
+That the files came back is not the same as the mod being intact, so it was rebuilt from
+the restored source and compared against the jar that is actually published and deployed:
+
+```
+node ../tools/jar-compare.js ~/…/mods/hirelings-0.6.0.jar build/libs/hirelings-0.6.0.jar
+  69 entries vs 69 entries
+jar-compare: IDENTICAL
+```
+
+Byte for byte. The recovered tree is exactly the source that built 0.6.0.
+
+### Health check on the recovered tree
+
+- `./gradlew test` — **BUILD SUCCESSFUL**, `RailRouteTest` 5 tests, 0 failures, 0 errors. ✅
+- `./gradlew runGametest` — **BUILD SUCCESSFUL in 1m 16s**, 7 frames. ✅
+- **Frame read** (rule 9): `0000_hirelings_worker_lineup` — five workers render with their
+  skins, models and held items intact. Nothing missing, nothing magenta. ✅
+- Remaining frames produced and legible: `help_wanted_hotbar`, `help_wanted_inventory`,
+  `completed_rail_routes`, `tunnel_break_progress`, `5x5_rail_tunnel`, `security_worker`.
+
+### Deployed state
+
+`hirelings 0.6.0` is in `mods.json`, hashes to `49c3f4e11fd7dd1a…` on the server, and
+initialised in the boot log with zero errors. The published release was never at risk — the
+damage was confined to this working tree.
